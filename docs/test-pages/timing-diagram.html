@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>时序图测试页（设置前置功能项 / 全局时序图）</title>
+<style>
+  :root {
+    --blue: #2d6fb8;
+    --green: #00a853;
+    --border: #d8dee6;
+    --bg: #f5f7fa;
+    --text: #2b3440;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 13px; color: var(--text); background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+  header { background: #fff; border-bottom: 1px solid var(--border); padding: 8px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin-right: 8px; color: var(--blue); }
+  .toolbar label { display: inline-flex; align-items: center; gap: 4px; }
+  select, input[type="text"], input[type="password"], input[type="number"] { border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 13px; }
+  button { border: 1px solid var(--blue); background: var(--blue); color: #fff; border-radius: 4px; padding: 4px 12px; cursor: pointer; font-size: 13px; }
+  button.ghost { background: #fff; color: var(--blue); }
+  button.danger { background: #c0392b; border-color: #c0392b; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  main { flex: 1; display: flex; min-height: 0; }
+  aside { background: #fff; border-right: 1px solid var(--border); overflow-y: auto; padding: 10px; }
+  #funItemPanel { width: 250px; }
+  #opPanel { width: 290px; border-right: none; border-left: 1px solid var(--border); }
+  section#canvasPanel { flex: 1; display: flex; flex-direction: column; padding: 10px; min-width: 0; }
+  .panel-title { font-size: 14px; font-weight: bold; margin-bottom: 8px; color: var(--blue); }
+  .sub-title { font-size: 13px; font-weight: bold; margin: 10px 0 6px; }
+  .fun-item-row { border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+  .fun-item-row.selected { border-color: var(--blue); background: #eef4fb; }
+  .fun-item-row .meta { font-size: 11px; color: #7a8699; }
+  .fun-item-row button { padding: 1px 8px; font-size: 12px; }
+  #graphSvg { flex: 1; background: #fff; border: 1px solid var(--border); border-radius: 4px; width: 100%; min-height: 300px; }
+  .legend { font-size: 11px; color: #7a8699; margin-top: 4px; }
+  .info-line { margin-bottom: 6px; }
+  .info-line .val { font-weight: bold; }
+  #lineList .line-row { border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+  .arrow-hint { color: var(--green); margin-right: 4px; }
+  footer { background: #fff; border-top: 1px solid var(--border); padding: 8px 14px; display: flex; gap: 20px; align-items: flex-start; }
+  #airStatusPanel { flex: 2; min-width: 0; }
+  #calcPanel { flex: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { border: 1px solid var(--border); padding: 3px 6px; text-align: left; }
+  th { background: #f0f4f9; }
+  #toast { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 4px; color: #fff; display: none; z-index: 99; max-width: 70%; }
+  #toast.ok { background: var(--green); }
+  #toast.err { background: #c0392b; }
+  /* ---- 画布（视觉与交互复刻前端 FunItemSequenceSample） ---- */
+  .canvas-wrap { flex: 1; overflow: auto; background: #F8FAFC; border: 1px solid #E8EDF2; border-radius: 7px; min-height: 300px; }
+  .canvas { position: relative; background: #F8FAFC; }
+  .link-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .seq-node { position: absolute; z-index: 10; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; border-radius: 7px; border: 1px solid #DCE5EC; background: #fff; padding: 0 12px; text-align: left; box-shadow: 0 1px 3px rgba(30,58,95,.08); cursor: grab; }
+  .seq-node:active { cursor: grabbing; }
+  .seq-node.involved { border-color: #3479C5; background: #EAF2FF; }
+  .seq-node .n-name { font-size: 13px; font-weight: 500; color: #1E3A5F; }
+  .seq-node .n-code { font-family: Consolas, monospace; font-size: 11px; color: #8092A3; }
+  .seq-node .n-ver { font-size: 10px; color: #A5B2C0; }
+  .seq-node .satisfied-dot { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: #00a853; border: 2px solid #fff; }
+  .seq-node .port { position: absolute; top: 50%; right: -8px; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; background: #3479C5; cursor: crosshair; }
+  .guide-line { stroke: #E39B2B; stroke-width: 1.2; stroke-dasharray: 4 3; }
+  .line-detail { background: #fff; border: 1px solid #E8EDF2; border-radius: 7px; padding: 8px 12px; margin-top: 8px; font-size: 12px; color: #718396; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .line-detail .val { color: #1E3A5F; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>时序图测试页（设置前置功能项 / 全局时序图）</h1>
+  <label>模式
+    <select id="modeSel">
+      <option value="mock" selected>MOCK（内置数据）</option>
+      <option value="api">API（网关 8080）</option>
+    </select>
+  </label>
+  <label>机型
+    <select id="modelSel"></select>
+  </label>
+  <label>架次
+    <input type="number" id="sortieInput" value="1" min="1" style="width:64px">
+  </label>
+  <span id="apiLoginArea" style="display:none">
+    <input type="text" id="username" placeholder="用户名" value="eng_zhang" style="width:90px">
+    <input type="password" id="password" placeholder="密码" value="123456" style="width:90px">
+    <button id="loginBtn">登录</button>
+    <span id="loginState" style="color:#7a8699"></span>
+  </span>
+  <button id="refreshBtn" class="ghost">刷新</button>
+</header>
+
+<main>
+  <aside id="funItemPanel">
+    <div class="panel-title">功能项列表</div>
+    <input type="text" id="funItemSearch" placeholder="搜索名称/编号" style="width:100%;margin-bottom:8px">
+    <div class="legend">点击行 = 设为当前功能项</div>
+    <div id="funItemList"></div>
+  </aside>
+
+  <section id="canvasPanel">
+    <div class="panel-title">时序图 <span id="graphTitle" style="font-weight:normal;color:#7a8699"></span>
+      <button id="autoArrangeBtn" class="ghost" style="margin-left:10px">自动整理</button>
+    </div>
+    <div class="canvas-wrap">
+      <div id="canvas" class="canvas"></div>
+    </div>
+    <div class="line-detail">
+      <span id="lineDetailText">点一条连线可查看前置关系详情；从节点右侧圆点拖到另一节点 = 加前置关系；拖动节点自动对齐。</span>
+      <button id="lineDeleteBtn" class="danger" style="display:none">删除该前置关系</button>
+    </div>
+    <div class="legend">箭头方向：前置功能项 → 当前功能项；图组按节点数从左到右排列（图变更后自动重排）；绿色圆点 = 开工条件满足（结果落库，图变更后自动重置需重新计算）；拖动节点显示橙色对齐参考线、松手自动贴齐（边缘/中线），「自动整理」恢复自动布局；点击连线查看详情；点击节点设为当前功能项</div>
+  </section>
+
+  <aside id="opPanel">
+    <div class="panel-title">操作面板</div>
+    <div class="info-line">当前功能项：<span class="val" id="curItem">未选择</span></div>
+    <div class="info-line">前置功能项：<span class="val" id="beforeItem">未选择</span></div>
+    <button id="addLineBtn">加前置关系</button>
+    <button id="resetBtn" class="ghost" style="margin-left:6px">重置 MOCK 数据</button>
+    <div class="sub-title">当前功能项的前置关系</div>
+    <div id="lineList"><div class="legend">选择当前功能项后显示</div></div>
+  </aside>
+</main>
+
+<footer>
+  <div id="airStatusPanel">
+    <div class="panel-title">飞机状态总表（装机清单）
+      <button id="syncBtn" class="ghost" style="margin-left:8px">同步（第三方 Mock）</button>
+    </div>
+    <table>
+      <thead><tr><th>机型编码</th><th>名称</th><th>状态编号</th><th>图号</th><th>理论数量</th><th>实际数量</th><th>机型架次</th></tr></thead>
+      <tbody id="airStatusBody"></tbody>
+    </table>
+  </div>
+  <div id="calcPanel">
+    <div class="panel-title">开工条件计算</div>
+    <label style="display:block;margin-bottom:8px"><input type="checkbox" id="isNewChk"> 请求最新装机清单（isNew=1，走第三方 Mock 同步）</label>
+    <button id="calcBtn">开工条件计算</button>
+    <div class="legend" style="margin-top:8px">判定规则（复刻旧系统）：总装实际数量 − 需求装机数量 &le; 0 合格；AO 记录须含该功能项编号；结果落库（图变更后重置）</div>
+  </div>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+ * 一、MOCK 数据（内置样例，覆盖设计文档 4.3 的各条演示路径）
+ * ===================================================================== */
+const MOCK_INIT = {
+  models: [
+    { id: '11111111111111111111111111110001', name: '某型试验机', code: 'JX-001' },
+    { id: '11111111111111111111111111110002', name: '演示机型B', code: 'JX-002' }
+  ],
+  funItems: [
+    // modelId=...0001，validity 为架次范围（旧 VALID 语义：纯数字=相等，"1-2"=区间）
+    { id: '22222222222222222222222222220001', modelId: '11111111111111111111111111110001', code: 'GN-001', name: '全机地面试验',   version: 'V1.0', validity: '1-2', releaseState: '1', allSort: 1 },
+    { id: '22222222222222222222222222220002', modelId: '11111111111111111111111111110001', code: 'GN-002', name: '动力装置检查',   version: 'V1.0', validity: '1-2', releaseState: '1', allSort: 2 },
+    { id: '22222222222222222222222222220003', modelId: '11111111111111111111111111110001', code: 'GN-003', name: '飞控系统试验',   version: 'V1.0', validity: '1-2', releaseState: '1', allSort: 3 },
+    { id: '22222222222222222222222222220004', modelId: '11111111111111111111111111110001', code: 'GN-004', name: '航电系统试验',   version: 'V1.0', validity: '1',   releaseState: '1', allSort: 4 },
+    { id: '22222222222222222222222222220005', modelId: '11111111111111111111111111110001', code: 'GN-005', name: '燃油系统试验',   version: 'V1.0', validity: '1-2', releaseState: '1', allSort: 5 },
+    { id: '22222222222222222222222222220006', modelId: '11111111111111111111111111110001', code: 'GN-006', name: '液压系统试验',   version: 'V1.0', validity: '1',   releaseState: '1', allSort: 6 },
+    { id: '22222222222222222222222222220007', modelId: '11111111111111111111111111110001', code: 'GN-007', name: '环控系统试验',   version: 'V1.0', validity: '1-2', releaseState: '1', allSort: 7 },
+    { id: '22222222222222222222222222220008', modelId: '11111111111111111111111111110001', code: 'GN-008', name: '交付前检查',     version: 'V1.0', validity: '2',   releaseState: '1', allSort: 8 },
+    { id: '22222222222222222222222222220009', modelId: '11111111111111111111111111110002', code: 'GN-B01', name: '演示试验B1',    version: 'V1.0', validity: '1',   releaseState: '1', allSort: 1 },
+    { id: '22222222222222222222222222220010', modelId: '11111111111111111111111111110002', code: 'GN-B02', name: '演示试验B2',    version: 'V1.0', validity: '1',   releaseState: '1', allSort: 2 }
+  ],
+  // 图组：g1 = f1..f4（连通分量）；g2 = f5 独立组；g4 = f7 独立组（孤立节点不入连通组，保持"组=连通分量"不变量）
+  groups: [
+    { id: '33333333333333333333333333330001', modelId: '11111111111111111111111111110001', sortie: 1 },
+    { id: '33333333333333333333333333330002', modelId: '11111111111111111111111111110001', sortie: 1 },
+    { id: '33333333333333333333333333330004', modelId: '11111111111111111111111111110001', sortie: 1 },
+    { id: '33333333333333333333333333330003', modelId: '11111111111111111111111111110001', sortie: 2 }
+  ],
+  nodes: [
+    { id: '44444444444444444444444444440001', groupId: '33333333333333333333333333330001', funItemId: '22222222222222222222222222220001' }, // f1 全机
+    { id: '44444444444444444444444444440002', groupId: '33333333333333333333333333330001', funItemId: '22222222222222222222222222220002' }, // f2 动力
+    { id: '44444444444444444444444444440003', groupId: '33333333333333333333333333330001', funItemId: '22222222222222222222222222220003' }, // f3 飞控
+    { id: '44444444444444444444444444440004', groupId: '33333333333333333333333333330001', funItemId: '22222222222222222222222222220004' }, // f4 航电
+    { id: '44444444444444444444444444440006', groupId: '33333333333333333333333333330001', funItemId: '22222222222222222222222222220006' }, // f6 液压（经 L6 挂在航电后，形成桥）
+    { id: '44444444444444444444444444440007', groupId: '33333333333333333333333333330004', funItemId: '22222222222222222222222222220007' }, // f7 环控（独立组，无状态需求）
+    { id: '44444444444444444444444444440005', groupId: '33333333333333333333333333330002', funItemId: '22222222222222222222222222220005' }, // f5 燃油（独立组）
+    { id: '44444444444444444444444444440008', groupId: '33333333333333333333333333330003', funItemId: '22222222222222222222222222220008' }  // f8 架次2
+  ],
+  // 方向语义：from = 当前功能项节点，to = 前置功能项节点
+  lines: [
+    { id: '55555555555555555555555555550001', groupId: '33333333333333333333333333330001', fromNodeId: '44444444444444444444444444440003', toNodeId: '44444444444444444444444444440001', fromFunItemId: '22222222222222222222222222220003', toFunItemId: '22222222222222222222222222220001' }, // 飞控 ← 全机前置
+    { id: '55555555555555555555555555550002', groupId: '33333333333333333333333333330001', fromNodeId: '44444444444444444444444444440003', toNodeId: '44444444444444444444444444440002', fromFunItemId: '22222222222222222222222222220003', toFunItemId: '22222222222222222222222222220002' }, // 飞控 ← 动力前置
+    { id: '55555555555555555555555555550003', groupId: '33333333333333333333333333330001', fromNodeId: '44444444444444444444444444440004', toNodeId: '44444444444444444444444444440003', fromFunItemId: '22222222222222222222222222220004', toFunItemId: '22222222222222222222222222220003' }, // 航电 ← 飞控前置
+    { id: '55555555555555555555555555550004', groupId: '33333333333333333333333333330001', fromNodeId: '44444444444444444444444444440001', toNodeId: '44444444444444444444444444440002', fromFunItemId: '22222222222222222222222222220001', toFunItemId: '22222222222222222222222222220002' }, // 全机 ← 动力前置（双向样例）
+    { id: '55555555555555555555555555550005', groupId: '33333333333333333333333333330001', fromNodeId: '44444444444444444444444444440002', toNodeId: '44444444444444444444444444440001', fromFunItemId: '22222222222222222222222222220002', toFunItemId: '22222222222222222222222222220001' }, // 动力 ← 全机前置（双向样例）
+    { id: '55555555555555555555555555550006', groupId: '33333333333333333333333333330001', fromNodeId: '44444444444444444444444444440004', toNodeId: '44444444444444444444444444440006', fromFunItemId: '22222222222222222222222222220004', toFunItemId: '22222222222222222222222222220006' }  // 航电 ← 液压前置（f6 仅此一条线，为桥）
+  ],
+  // 状态模板（旧 AST）
+  templates: [
+    { id: '66666666666666666666666666660001', name: '通电检查', code: 'ZT-01', sort: 1 },
+    { id: '66666666666666666666666666660002', name: '全机通电', code: 'ZT-02', sort: 2 },
+    { id: '66666666666666666666666666660003', name: '地面滑行', code: 'ZT-03', sort: 3 },
+    { id: '66666666666666666666666666660004', name: '液压源',   code: 'ZT-04', sort: 4 }
+  ],
+  // 功能项-状态需求（旧 ASD）
+  funItemAirStatus: [
+    { id: '77777777777777777777777777770001', templateId: '66666666666666666666666666660001', funItemId: '22222222222222222222222222220001', status: 'F', airNumber: 2 }, // f1: ZT-01×2
+    { id: '77777777777777777777777777770002', templateId: '66666666666666666666666666660002', funItemId: '22222222222222222222222222220001', status: 'F', airNumber: 1 }, // f1: ZT-02×1
+    { id: '77777777777777777777777777770003', templateId: '66666666666666666666666666660001', funItemId: '22222222222222222222222222220002', status: 'F', airNumber: 1 }, // f2: ZT-01×1（总装2 → 超量不合格）
+    { id: '77777777777777777777777777770004', templateId: '66666666666666666666666666660003', funItemId: '22222222222222222222222222220003', status: 'F', airNumber: 1 }, // f3: ZT-03×1
+    { id: '77777777777777777777777777770005', templateId: '66666666666666666666666666660004', funItemId: '22222222222222222222222222220003', status: 'F', airNumber: 1 }, // f3: ZT-04×1
+    { id: '77777777777777777777777777770006', templateId: '66666666666666666666666666660002', funItemId: '22222222222222222222222222220004', status: 'F', airNumber: 1 }, // f4: ZT-02×1
+    { id: '77777777777777777777777777770007', templateId: '66666666666666666666666666660003', funItemId: '22222222222222222222222222220005', status: 'F', airNumber: 1 }, // f5: ZT-03×1（AO 缺失不合格）
+    { id: '77777777777777777777777777770008', templateId: '66666666666666666666666666660001', funItemId: '22222222222222222222222222220006', status: 'F', airNumber: 1 }, // f6: ZT-01×1
+    { id: '77777777777777777777777777770009', templateId: '66666666666666666666666666660001', funItemId: '22222222222222222222222222220008', status: 'F', airNumber: 1 }, // f8: ZT-01×1
+    { id: '77777777777777777777777777770010', templateId: '66666666666666666666666666660001', funItemId: '22222222222222222222222222220009', status: 'F', airNumber: 1 }, // f9: ZT-01×1
+    { id: '77777777777777777777777777770011', templateId: '66666666666666666666666666660001', funItemId: '22222222222222222222222222220010', status: 'F', airNumber: 1 }  // f10: ZT-01×1
+    // f7 无状态需求 → 计算不合格样例
+  ],
+  // 总装同步表（旧 ASD_SYNC，第三方装机清单落地）
+  sync: [
+    { id: '88888888888888888888888888880001', jxbm: 'JX-001', mc: '某型试验机', xh: 'ZT-01', th: 'TH-001', llsl: '2', ajsl: '2', jxjc: '1' },
+    { id: '88888888888888888888888888880002', jxbm: 'JX-001', mc: '某型试验机', xh: 'ZT-02', th: 'TH-002', llsl: '1', ajsl: '1', jxjc: '1' },
+    { id: '88888888888888888888888888880003', jxbm: 'JX-001', mc: '某型试验机', xh: 'ZT-03', th: 'TH-003', llsl: '1', ajsl: '1', jxjc: '1' },
+    { id: '88888888888888888888888888880004', jxbm: 'JX-001', mc: '某型试验机', xh: 'ZT-04', th: 'TH-004', llsl: '1', ajsl: '1', jxjc: '1' },
+    { id: '88888888888888888888888888880005', jxbm: 'JX-001', mc: '某型试验机', xh: 'ZT-99', th: 'TH-099', llsl: '5', ajsl: '5', jxjc: '1' },
+    { id: '88888888888888888888888888880006', jxbm: 'JX-001', mc: '某型试验机', xh: 'ZT-01', th: 'TH-001', llsl: '1', ajsl: '1', jxjc: '2' },
+    { id: '88888888888888888888888888880007', jxbm: 'JX-002', mc: '演示机型B', xh: 'ZT-01', th: 'TH-001', llsl: '1', ajsl: '1', jxjc: '1' }
+  ],
+  // AO 记录（Mock，不建表）：f5(GN-005)/f7(GN-007) 缺失
+  ao: [
+    { funCode: 'GN-001', funName: '全机地面试验', model: 'JX-001', sortie: '1' },
+    { funCode: 'GN-002', funName: '动力装置检查', model: 'JX-001', sortie: '1' },
+    { funCode: 'GN-003', funName: '飞控系统试验', model: 'JX-001', sortie: '1' },
+    { funCode: 'GN-004', funName: '航电系统试验', model: 'JX-001', sortie: '1' },
+    { funCode: 'GN-006', funName: '液压系统试验', model: 'JX-001', sortie: '1' },
+    { funCode: 'GN-008', funName: '交付前检查',   model: 'JX-001', sortie: '2' },
+    { funCode: 'GN-B01', funName: '演示试验B1',  model: 'JX-002', sortie: '1' },
+    { funCode: 'GN-B02', funName: '演示试验B2',  model: 'JX-002', sortie: '1' }
+  ]
+};
+
+/* =====================================================================
+ * 二、MockDataProvider —— 内存实现设计文档 3.2~3.9 的全部业务规则
+ * ===================================================================== */
+class MockDataProvider {
+  constructor(init) { this.reset(init); }
+
+  reset(init) {
+    // 深拷贝初始数据，保证「重置」可恢复
+    this.db = JSON.parse(JSON.stringify(init));
+    this.satisfied = {}; // nodeId -> boolean（开工条件计算结果，模拟不落库）
+  }
+
+  /* ---- 基础查询 ---- */
+  listModels() { return this.db.models.map(m => ({ id: m.id, name: m.name, code: m.code })); }
+
+  listDiagrams(modelId) {
+    const rows = {};
+    this.db.groups.filter(g => g.modelId === modelId).forEach(g => {
+      if (!rows[g.sortie]) rows[g.sortie] = { sortie: g.sortie, groupCount: 0, nodeCount: 0, lineCount: 0 };
+      rows[g.sortie].groupCount++;
+      rows[g.sortie].nodeCount += this.db.nodes.filter(n => n.groupId === g.id).length;
+      rows[g.sortie].lineCount += this.db.lines.filter(l => l.groupId === g.id).length;
+    });
+    return Object.values(rows).sort((a, b) => a.sortie - b.sortie);
+  }
+
+  // 功能项选择列表：modelId + releaseState='1' + validity 架次范围（含'-'=区间），按 allSort 排序；name 模糊过滤名称/编号
+  listFunTestItems(modelId, sortie, name) {
+    if (!modelId) throw new Error('机型ID不能为空');
+    if (!/^\d+$/.test(String(sortie))) throw new Error('输入的架次不是数字！');
+    const s = Number(sortie);
+    const kw = (name || '').trim();
+    return this.db.funItems
+      .filter(f => f.modelId === modelId && f.releaseState === '1' && f.validity != null && f.validity !== '')
+      .filter(f => !kw || f.name.indexOf(kw) >= 0 || f.code.indexOf(kw) >= 0)
+      .filter(f => {
+        try {
+          if (/^\d+$/.test(f.validity)) return Number(f.validity) === s;
+          const parts = f.validity.split('-');
+          if (parts.length === 2) return Number(parts[0]) <= s && s <= Number(parts[1]);
+          throw new Error('bad range');
+        } catch (e) {
+          throw new Error('数据库中的架次范围不正确，拆分架次范围时出现异常！');
+        }
+      })
+      .sort((a, b) => (a.allSort || 0) - (b.allSort || 0))
+      .map(f => ({ funTestItemId: f.id, name: f.name, code: f.code, version: f.version, sortieRange: f.validity }));
+  }
+
+  // 查图：该（机型,架次）全部组的并集；withStartupStatus 时读「已落库」的计算结果（不重算）
+  getGraph(modelId, sortie, withStartupStatus) {
+    if (!modelId) throw new Error('机型ID不能为空');
+    if (!/^\d+$/.test(String(sortie))) throw new Error('架次必须是数字');
+    const satisfied = withStartupStatus ? this.satisfied : {};
+    const nodes = [];
+    const lines = [];
+    this.db.groups.filter(g => g.modelId === modelId && g.sortie === Number(sortie)).forEach(g => {
+      this.db.nodes.filter(n => n.groupId === g.id).forEach(n => {
+        const f = this.db.funItems.find(x => x.id === n.funItemId);
+        nodes.push({ nodeId: n.id, funTestItemId: n.funItemId, name: f.name, code: f.code, version: f.version, groupId: g.id, satisfied: withStartupStatus ? (satisfied[n.id] === undefined ? null : satisfied[n.id]) : undefined });
+      });
+      this.db.lines.filter(l => l.groupId === g.id).forEach(l => {
+        lines.push({ lineId: l.id, fromNodeId: l.fromNodeId, toNodeId: l.toNodeId, fromFunTestItemId: l.fromFunItemId, toFunTestItemId: l.toFunItemId, groupId: g.id });
+      });
+    });
+    return { nodes, lines };
+  }
+
+  /* ---- 加前置关系（设计 3.5）---- */
+  addLine({ modelId, sortie, funItemId, beforeFunItemId }) {
+    if (!modelId || !funItemId || !beforeFunItemId) throw new Error('机型/架次/功能项/前置功能项不能为空');
+    if (!/^\d+$/.test(String(sortie))) throw new Error('架次必须是数字');
+    if (funItemId === beforeFunItemId) throw new Error('前置功能项不能是当前功能项！');
+    const cur = this.db.funItems.find(f => f.id === funItemId);
+    const before = this.db.funItems.find(f => f.id === beforeFunItemId);
+    if (!cur || !before) throw new Error('功能项不存在！');
+    if (cur.modelId !== modelId || before.modelId !== modelId) throw new Error('功能项与机型不匹配！');
+
+    const s = Number(sortie);
+    // 重复边：同（机型,架次）下已存在同向线
+    const dup = this.db.lines.find(l => l.fromFunItemId === funItemId && l.toFunItemId === beforeFunItemId &&
+      this.groupOf(l).modelId === modelId && this.groupOf(l).sortie === s);
+    if (dup) throw new Error('该前置关系已存在！');
+
+    const curNode = this.findNode(modelId, s, funItemId);
+    const beforeNode = this.findNode(modelId, s, beforeFunItemId);
+
+    if (!curNode && !beforeNode) {
+      // 分支 A：都不在 → 新建组 + 2 节点 + 线
+      const gid = this.newId('g');
+      this.db.groups.push({ id: gid, modelId, sortie: s });
+      const cn = this.addNode(gid, funItemId).id;
+      const bn = this.addNode(gid, beforeFunItemId).id;
+      this.addLineRow(gid, cn, bn, funItemId, beforeFunItemId);
+    } else if (curNode && beforeNode && curNode.groupId === beforeNode.groupId) {
+      // 分支 B：同组 → 仅插线
+      this.addLineRow(curNode.groupId, curNode.id, beforeNode.id, funItemId, beforeFunItemId);
+    } else if (curNode && beforeNode && curNode.groupId !== beforeNode.groupId) {
+      // 分支 C：不同组 → 前置组并入当前组（意图语义），删前置组，再插线
+      const curGid = curNode.groupId, beforeGid = beforeNode.groupId;
+      this.db.nodes.filter(n => n.groupId === beforeGid).forEach(n => n.groupId = curGid);
+      this.db.lines.filter(l => l.groupId === beforeGid).forEach(l => l.groupId = curGid);
+      this.db.groups = this.db.groups.filter(g => g.id !== beforeGid);
+      this.addLineRow(curGid, curNode.id, beforeNode.id, funItemId, beforeFunItemId);
+    } else {
+      // 分支 D：一方在组 → 新节点入该组 → 插线
+      const gid = curNode ? curNode.groupId : beforeNode.groupId;
+      const cn = curNode ? curNode.id : this.addNode(gid, funItemId).id;
+      const bn = beforeNode ? beforeNode.id : this.addNode(gid, beforeFunItemId).id;
+      this.addLineRow(gid, cn, bn, funItemId, beforeFunItemId);
+    }
+    this.satisfied = {}; // 图已变更，计算结果重置（需重新计算）
+    return this.getGraph(modelId, s, false);
+  }
+
+  /* ---- 删线（设计 3.6，DFS 四情形）---- */
+  deleteLine(lineId) {
+    const line = this.db.lines.find(l => l.id === lineId);
+    if (!line) throw new Error('连线不存在！');
+    const groupId = line.groupId;
+    // 先取机型/架次（情形 b 会删除图组，之后无法再查）
+    const meta = this.groupOf(line);
+    const modelId = meta.modelId, sortie = meta.sortie;
+    const startNodeId = line.fromNodeId, endNodeId = line.toNodeId;
+    this.db.lines = this.db.lines.filter(l => l.id !== lineId);
+
+    const nodes = this.db.nodes.filter(n => n.groupId === groupId).map(n => n.id);
+    const adj = {};
+    nodes.forEach(id => adj[id] = []);
+    this.db.lines.filter(l => l.groupId === groupId).forEach(l => {
+      adj[l.fromNodeId].push(l.toNodeId);
+      adj[l.toNodeId].push(l.fromNodeId);
+    });
+    const comp = (start) => {
+      const seen = new Set(), stack = [start];
+      while (stack.length) {
+        const x = stack.pop();
+        if (seen.has(x)) continue;
+        seen.add(x);
+        adj[x].forEach(y => stack.push(y));
+      }
+      return seen;
+    };
+    const startSet = comp(startNodeId);
+    const rest = nodes.filter(x => !startSet.has(x));
+    const endSet = rest.length ? comp(endNodeId) : new Set();
+
+    if (rest.length === 0) {
+      // 情形 c：删线后仍连通 → 无额外操作
+    } else if ((startSet.size === 1 || endSet.size === 1) && (endSet.size > 1 || startSet.size > 1)) {
+      // 情形 a：一边只剩 1 个节点且另一边 >1 → 删除孤立节点
+      const removeNodeId = startSet.size === 1 ? [...startSet][0] : [...endSet][0];
+      this.db.nodes = this.db.nodes.filter(n => n.id !== removeNodeId);
+    } else if (startSet.size === 1 && endSet.size === 1) {
+      // 情形 b：两边都只剩 1 个节点 → 删除整组
+      this.db.groups = this.db.groups.filter(g => g.id !== groupId);
+      this.db.nodes = this.db.nodes.filter(n => n.groupId !== groupId);
+    } else {
+      // 情形 d：拆图 —— start 连通分量及其线迁入新组
+      const newGroupId = this.newId('g');
+      this.db.groups.push({ id: newGroupId, modelId, sortie });
+      this.db.nodes.filter(n => startSet.has(n.id)).forEach(n => n.groupId = newGroupId);
+      this.db.lines.filter(l => l.groupId === groupId && startSet.has(l.fromNodeId)).forEach(l => l.groupId = newGroupId);
+    }
+    this.satisfied = {}; // 图已变更，计算结果重置（需重新计算）
+    return this.getGraph(modelId, sortie, false);
+  }
+
+  /* ---- 飞机状态总表与同步（设计 3.7 / 3.8）---- */
+  getAirStatus(modelCode, sortie) {
+    if (!modelCode) throw new Error('机型编号不能为空');
+    if (!/^\d+$/.test(String(sortie))) throw new Error('架次必须是数字');
+    return this.db.sync.filter(r => r.jxbm === modelCode && r.jxjc === String(sortie));
+  }
+
+  syncAirStatus({ modelCode, sortie }) {
+    if (!modelCode) throw new Error('机型编号不能为空');
+    // Mock 第三方：按（机型编码,架次）全量刷新，模拟「请求最新装机清单」
+    const fresh = MOCK_INIT.sync.filter(r => r.jxbm === modelCode && r.jxjc === String(sortie));
+    this.db.sync = this.db.sync.filter(r => !(r.jxbm === modelCode && r.jxjc === String(sortie)));
+    fresh.forEach(r => this.db.sync.push({ ...r, id: this.newId('s') }));
+    return { message: '操作成功！飞机状态数据同步成功！' };
+  }
+
+  /* ---- 开工条件计算（设计 3.9：判定结果落库到 this.satisfied，模拟 node.startup_satisfied）---- */
+  calculate({ modelId, sortie, isNew }) {
+    if (!modelId) throw new Error('机型ID不能为空');
+    if (!/^\d+$/.test(String(sortie))) throw new Error('架次必须是数字');
+    const model = this.db.models.find(m => m.id === modelId);
+    if (!model) throw new Error('机型不存在！');
+    if (isNew === true || isNew === '1' || isNew === 1) this.syncAirStatus({ modelCode: model.code, sortie });
+
+    const ao = this.db.ao.filter(r => r.model === model.code && r.sortie === String(sortie));
+    if (!ao.length) throw new Error('当前架次的机型中，AO记录为0，无法进行图计算');
+    const air = this.db.sync.filter(r => r.jxbm === model.code && r.jxjc === String(sortie));
+    if (!air.length) throw new Error('当前架次的机型中，飞机状态总装信息为0，无法进行图计算');
+
+    this.calcSatisfied(modelId, Number(sortie)); // 落库
+    return this.getGraph(modelId, Number(sortie), true);
+  }
+
+  // 逐节点判定：需求状态全合格 + AO 含该功能项编号 → satisfied=true
+  calcSatisfied(modelId, sortie) {
+    const model = this.db.models.find(m => m.id === modelId);
+    const result = {};
+    this.db.groups.filter(g => g.modelId === modelId && g.sortie === sortie).forEach(g => {
+      this.db.nodes.filter(n => n.groupId === g.id).forEach(n => {
+        result[n.id] = this.judgeNode(n.funItemId, model.code, sortie);
+      });
+    });
+    this.satisfied = result;
+    return result;
+  }
+
+  judgeNode(funItemId, modelCode, sortie) {
+    const f = this.db.funItems.find(x => x.id === funItemId);
+    const air = this.db.sync.filter(r => r.jxbm === modelCode && r.jxjc === String(sortie));
+    const ao = this.db.ao.filter(r => r.model === modelCode && r.sortie === String(sortie));
+    const reqs = this.db.funItemAirStatus.filter(r => r.funItemId === funItemId && r.status === 'F'); // 只取有效状态需求（新架构语义）
+    // 无状态需求 → 不合格（旧：AIRSTATUS_CODE 为空直接 false）
+    if (!reqs.length) return false;
+    for (const r of reqs) {
+      const tpl = this.db.templates.find(t => t.id === r.templateId);
+      if (!tpl || !tpl.code || r.airNumber == null || r.airNumber === '') return false;
+      const row = air.find(a => a.xh === tpl.code);
+      if (!row) return false;
+      // 判定方向忠实复刻旧代码：n3 = ajsl − air_number；n3<=0 合格，n3>0 不合格
+      const n3 = parseInt(row.ajsl, 10) - parseInt(r.airNumber, 10);
+      if (isNaN(n3)) return false;
+      if (n3 > 0) return false;
+    }
+    // AO 校验：按 FUNCODE（=功能项编号）匹配，存在即通过（旧 removeAll 消耗语义见设计文档未决问题 4）
+    if (!ao.some(a => a.funCode === f.code)) return false;
+    return true;
+  }
+
+  /* ---- 内部工具 ---- */
+  newId(prefix) {
+    const map = { g: '3', n: '4', l: '5', s: '8' };
+    const ch = map[prefix] || '9';
+    let id;
+    do { id = ch + Math.random().toString(16).slice(2, 10) + Math.random().toString(16).slice(2, 10) + Math.random().toString(16).slice(2, 15); }
+    while (this.db.groups.some(g => g.id === id) || this.db.nodes.some(n => n.id === id) || this.db.lines.some(l => l.id === id) || this.db.sync.some(s => s.id === id));
+    return id.slice(0, 36).padEnd(36, '0');
+  }
+  groupOf(line) { return this.db.groups.find(g => g.id === line.groupId); }
+  findNode(modelId, sortie, funItemId) {
+    return this.db.nodes.find(n => n.funItemId === funItemId && (() => {
+      const g = this.db.groups.find(x => x.id === n.groupId);
+      return g && g.modelId === modelId && g.sortie === sortie;
+    })()) || null;
+  }
+  addNode(groupId, funItemId) {
+    const node = { id: this.newId('n'), groupId, funItemId };
+    this.db.nodes.push(node);
+    return node;
+  }
+  addLineRow(groupId, fromNodeId, toNodeId, fromFunItemId, toFunItemId) {
+    const line = { id: this.newId('l'), groupId, fromNodeId, toNodeId, fromFunItemId, toFunItemId };
+    this.db.lines.push(line);
+    return line;
+  }
+}
+
+/* =====================================================================
+ * 三、ApiDataProvider —— 直连网关 8080（后端接口实现后启用）
+ * ===================================================================== */
+class ApiDataProvider {
+  constructor(baseUrl) {
+    this.baseUrl = (baseUrl || 'http://localhost:8080').replace(/\/$/, '');
+    this.token = null;
+  }
+
+  async login(username, password) {
+    const res = await this.raw('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const body = await this.unwrap(res);
+    this.token = (body.data && body.data.token) || null;
+    if (!this.token) throw new Error('登录响应缺少 token');
+    return this.token;
+  }
+
+  async raw(path, opts = {}) {
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    if (this.token) headers['Authorization'] = 'Bearer ' + this.token;
+    let res;
+    try {
+      res = await fetch(this.baseUrl + path, Object.assign({}, opts, { headers }));
+    } catch (e) {
+      throw new Error('网络或跨域错误（网关 CORS 未配置？）：' + e.message);
+    }
+    return res;
+  }
+
+  async unwrap(res) {
+    let body;
+    try { body = await res.json(); } catch (e) { throw new Error('响应不是 JSON（HTTP ' + res.status + '）'); }
+    if (res.status === 401) throw new Error(body.message || '未认证或令牌已失效');
+    if (res.status === 403) throw new Error(body.message || '无权限访问该资源');
+    if (!body.success) throw new Error(body.message || '操作失败');
+    return body;
+  }
+
+  async get(path) { return (await this.unwrap(await this.raw(path))).data; }
+  async post(path, body) { return (await this.unwrap(await this.raw(path, { method: 'POST', body: JSON.stringify(body || {}) }))).data; }
+  async del(path) { return (await this.unwrap(await this.raw(path, { method: 'DELETE' }))).data; }
+
+  listModels() { return this.get('/api/v1/models'); }
+  listDiagrams(modelId) { return this.get('/api/v1/diagrams?modelId=' + encodeURIComponent(modelId)); }
+  listFunTestItems(modelId, sortie, name) { return this.get('/api/v1/diagrams/fun-test-items?modelId=' + encodeURIComponent(modelId) + '&sortie=' + sortie + (name ? '&name=' + encodeURIComponent(name) : '')); }
+  getGraph(modelId, sortie, withStartupStatus) { return this.get('/api/v1/diagrams/graph?modelId=' + encodeURIComponent(modelId) + '&sortie=' + sortie + '&withStartupStatus=' + (withStartupStatus ? 'true' : 'false')); }
+  addLine(body) { return this.post('/api/v1/diagrams/lines', body); }
+  deleteLine(lineId) { return this.del('/api/v1/diagrams/lines/' + encodeURIComponent(lineId)); }
+  getAirStatus(modelCode, sortie) { return this.get('/api/v1/diagrams/air-status?modelCode=' + encodeURIComponent(modelCode) + '&sortie=' + sortie); }
+  syncAirStatus(body) { return this.post('/api/v1/diagrams/air-status/sync', body); }
+  calculate(body) { return this.post('/api/v1/diagrams/startup-conditions/calculate', body); }
+}
+
+/* =====================================================================
+ * 四、UI 与 SVG 渲染
+ * ===================================================================== */
+const mockProvider = new MockDataProvider(MOCK_INIT);
+const apiProvider = new ApiDataProvider('http://localhost:8080');
+let provider = mockProvider;
+let curFunItemId = null;
+let beforeFunItemId = null;
+let funItemKeyword = '';
+let graphCache = { nodes: [], lines: [] };
+const funItemNameMap = {}; // funItemId -> name（MOCK/API 通用，API 模式数据来自接口返回）
+
+const $ = id => document.getElementById(id);
+
+function toast(msg, ok) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = ok ? 'ok' : 'err';
+  t.style.display = 'block';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.style.display = 'none', 3200);
+}
+
+function currentModel() { return $('modelSel').value; }
+function currentSortie() { return Number($('sortieInput').value || 0); }
+function modelCode() {
+  return modelCodeById[currentModel()] || null;
+}
+
+/* ---- 画布渲染与交互（视觉与交互复刻前端 FunItemSequenceSample） ---- */
+const NODE_W = 132, NODE_H = 58, ROW_H = 96, COL_W = 190, GROUP_GAP_X = 140, PAD = 50;
+const ALIGN_PX = 18; // 拖动对齐吸附阈值（px）
+const manualPos = {}; // nodeId -> {x, y}（px，相对画布左上角；图变更/自动整理/切换机型架次时清空）
+let lastPos = {};     // 最近一次渲染的节点位置（左上角）
+let dragGuides = { x: null, y: null }; // 拖动中的橙色对齐参考线
+let nodeNameById = {}; // nodeId -> 功能项名称（对齐提示用）
+let selectedLineId = null; // 选中的连线（高亮 + 底部详情面板）
+let wire = null; // {fromFunItemId, x, y} 端口拖出的连线预览
+
+function clearManual() { Object.keys(manualPos).forEach(k => delete manualPos[k]); }
+
+// 图组排序：按节点数降序从左到右（图变更后自动按新图组重排）
+function orderedGroups(groups) {
+  return Object.keys(groups).map(gid => ({ gid, g: groups[gid] }))
+    .sort((a, b) => (b.g.nodes.length - a.g.nodes.length) || (a.gid < b.gid ? -1 : 1));
+}
+
+// 自动布局（px）：图组从左到右排列；组内分层（前置在上方）+ 重心法排序（树形拓扑、减少遮挡）
+function autoLayout(data) {
+  const groups = {};
+  data.nodes.forEach(n => { (groups[n.groupId] = groups[n.groupId] || { nodes: [], lines: [] }).nodes.push(n); });
+  data.lines.forEach(l => { if (groups[l.groupId]) groups[l.groupId].lines.push(l); });
+  const ordered = orderedGroups(groups);
+  const pos = {};
+  let totalW = 0;
+  let maxH = 0;
+  ordered.forEach(item => {
+    const g = item.g;
+    // 前驱：线(from==X) 的 to（渲染方向 前置→当前，前置在上方）
+    const preds = {};
+    g.nodes.forEach(n => preds[n.nodeId] = []);
+    g.lines.forEach(l => { if (preds[l.fromNodeId]) preds[l.fromNodeId].push(l.toNodeId); });
+    const depth = {}, visiting = {};
+    const getDepth = id => {
+      if (depth[id] !== undefined) return depth[id];
+      if (visiting[id]) return 0; // 环（如双向连线）：该前驱不再下钻，防死循环
+      visiting[id] = true;
+      const ps = preds[id] || [];
+      depth[id] = ps.length ? Math.max(...ps.map(getDepth)) + 1 : 0;
+      visiting[id] = false;
+      return depth[id];
+    };
+    g.nodes.forEach(n => getDepth(n.nodeId));
+    const rows = {};
+    g.nodes.forEach(n => { (rows[depth[n.nodeId]] = rows[depth[n.nodeId]] || []).push(n); });
+    const rowKeys = Object.keys(rows).map(Number).sort((a, b) => a - b);
+    const order = {};
+    rowKeys.forEach((r, ri) => {
+      const list = rows[r];
+      if (ri === 0) {
+        list.forEach((n, i) => { order[n.nodeId] = i; });
+      } else {
+        // 重心法：按上一层前驱的平均序号排序
+        list.forEach(n => {
+          const ps = preds[n.nodeId].filter(p => order[p] !== undefined);
+          n._bary = ps.length ? ps.reduce((s, p) => s + order[p], 0) / ps.length
+            : (order[n.nodeId] !== undefined ? order[n.nodeId] : list.length);
+        });
+        list.sort((a, b) => a._bary - b._bary);
+        list.forEach((n, i) => { order[n.nodeId] = i; });
+      }
+    });
+    const maxCols = Math.max(...rowKeys.map(r => rows[r].length)) || 1;
+    const gW = PAD * 2 + (maxCols - 1) * COL_W + NODE_W;
+    rowKeys.forEach(r => {
+      const list = rows[r];
+      const rowW = (list.length - 1) * COL_W + NODE_W;
+      const x0 = totalW + (gW - rowW) / 2; // 行在组块内居中
+      list.forEach((n, i) => { pos[n.nodeId] = { x: x0 + i * COL_W, y: PAD + r * ROW_H }; });
+    });
+    const gH = PAD * 2 + (rowKeys.length - 1) * ROW_H + NODE_H;
+    maxH = Math.max(maxH, gH);
+    totalW += gW + GROUP_GAP_X;
+  });
+  return { pos, w: Math.max(600, totalW + PAD), h: Math.max(360, maxH + PAD), groupCount: ordered.length };
+}
+
+// 连线端点：从节点中心到目标中心的射线与节点边框的交点（连线始终落在节点边框上）
+function borderPoint(cx, cy, tx, ty) {
+  const dx = tx - cx, dy = ty - cy;
+  const sx = dx === 0 ? Infinity : (NODE_W / 2) / Math.abs(dx);
+  const sy = dy === 0 ? Infinity : (NODE_H / 2) / Math.abs(dy);
+  const scale = Math.min(sx, sy);
+  return { x: cx + dx * scale, y: cy + dy * scale };
+}
+
+function renderGraph(data) {
+  graphCache = data;
+  data.nodes.forEach(n => { if (n.name) funItemNameMap[n.funTestItemId] = n.name; });
+  nodeNameById = {};
+  data.nodes.forEach(n => { nodeNameById[n.nodeId] = n.name; });
+  const canvas = $('canvas');
+  const layout = autoLayout(data);
+  const pos = layout.pos;
+  if (!data.nodes.length) {
+    canvas.innerHTML = '';
+    $('graphTitle').textContent = '（当前机型/架次暂无图数据）';
+    renderLineDetail();
+    return;
+  }
+  $('graphTitle').textContent = '（' + data.nodes.length + ' 节点 / ' + data.lines.length + ' 连线 / ' + layout.groupCount + ' 图组）';
+  // 手动拖动过的节点保持自由位置
+  Object.keys(manualPos).forEach(id => { if (pos[id]) pos[id] = Object.assign({}, manualPos[id]); });
+  lastPos = pos;
+  canvas.style.width = layout.w + 'px';
+  canvas.style.height = layout.h + 'px';
+
+  const selectedLine = data.lines.find(l => l.lineId === selectedLineId) || null;
+  const wireFromFunItemId = wire ? wire.fromFunItemId : null;
+
+  // 连线 SVG（下层）：边框交点直线 + 箭头 + 「前置」标签 + 透明点击热区
+  let svgInner = '<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="3" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#3479C5"/></marker></defs>';
+  const pairCount = {}, pairIdx = {};
+  data.lines.forEach(l => {
+    const key = [l.fromNodeId, l.toNodeId].sort().join('|');
+    pairCount[key] = (pairCount[key] || 0) + 1;
+  });
+  data.lines.forEach(l => {
+    const a = pos[l.fromNodeId], b = pos[l.toNodeId];
+    if (!a || !b) return;
+    const key = [l.fromNodeId, l.toNodeId].sort().join('|');
+    const idx = pairIdx[key] || 0; pairIdx[key] = idx + 1;
+    const off = (idx - (pairCount[key] - 1) / 2) * 14;
+    const start = borderPoint(b.x + NODE_W / 2, b.y + NODE_H / 2, a.x + NODE_W / 2, a.y + NODE_H / 2); // 前置节点边框出口
+    const end = borderPoint(a.x + NODE_W / 2, a.y + NODE_H / 2, b.x + NODE_W / 2, b.y + NODE_H / 2);   // 当前节点边框入口
+    let sx = start.x, sy = start.y, ex = end.x, ey = end.y;
+    if (off) {
+      const dx = ex - sx, dy = ey - sy;
+      const len = Math.hypot(dx, dy) || 1;
+      const px = -dy / len * off, py = dx / len * off;
+      sx += px; sy += py; ex += px; ey += py;
+    }
+    const active = l.lineId === selectedLineId;
+    const midX = (sx + ex) / 2, midY = (sy + ey) / 2;
+    svgInner += '<g class="line-g" data-line-id="' + esc(l.lineId) + '" style="cursor:pointer">'
+      + '<line x1="' + sx + '" y1="' + sy + '" x2="' + ex + '" y2="' + ey + '" stroke="transparent" stroke-width="14"/>'
+      + '<line x1="' + sx + '" y1="' + sy + '" x2="' + ex + '" y2="' + ey + '" stroke="' + (active ? '#3479C5' : '#8AA0B4') + '" stroke-width="' + (active ? 2.5 : 1.5) + '" marker-end="url(#arrow)"/>'
+      + '<rect x="' + (midX - 30) + '" y="' + (midY - 8) + '" width="60" height="16" rx="3" fill="#F8FAFC"/>'
+      + '<text x="' + midX + '" y="' + (midY + 4) + '" text-anchor="middle" font-size="11" fill="' + (active ? '#2165B0' : '#718396') + '">前置</text>'
+      + '</g>';
+  });
+
+  // 端口拖出的连线预览（虚线 + 箭头，起点在节点右侧端口）
+  if (wire) {
+    const fromNode = data.nodes.find(n => n.funTestItemId === wireFromFunItemId);
+    const fp = fromNode ? pos[fromNode.nodeId] : null;
+    if (fp) {
+      svgInner += '<line x1="' + (fp.x + NODE_W) + '" y1="' + (fp.y + NODE_H / 2) + '" x2="' + wire.x + '" y2="' + wire.y + '" stroke="#3479C5" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>';
+    }
+  }
+
+  // 拖动中的对齐参考线（橙色虚线，横贯画布）
+  if (dragGuides.x !== null) {
+    svgInner += '<line class="guide-line" x1="' + dragGuides.x + '" y1="0" x2="' + dragGuides.x + '" y2="' + layout.h + '"/>';
+  }
+  if (dragGuides.y !== null) {
+    svgInner += '<line class="guide-line" x1="0" y1="' + dragGuides.y + '" x2="' + layout.w + '" y2="' + dragGuides.y + '"/>';
+  }
+
+  // 节点（HTML 白色卡片 + 阴影；右侧端口；satisfied 绿点徽标）
+  let nodesHtml = '';
+  data.nodes.forEach(n => {
+    const p = pos[n.nodeId];
+    if (!p) return;
+    const involved = (selectedLine && (selectedLine.fromNodeId === n.nodeId || selectedLine.toNodeId === n.nodeId))
+      || wireFromFunItemId === n.funTestItemId;
+    nodesHtml += '<div class="seq-node' + (involved ? ' involved' : '') + '" data-node-id="' + esc(n.nodeId) + '" data-fun-item-id="' + esc(n.funTestItemId) + '"'
+      + ' style="left:' + p.x + 'px;top:' + p.y + 'px;width:' + NODE_W + 'px;height:' + NODE_H + 'px">'
+      + '<span class="n-name">' + esc(n.name) + '</span>'
+      + '<span class="n-code">' + esc(n.code) + '</span>'
+      + '<span class="n-ver">版本：' + esc(n.version) + '</span>'
+      + (n.satisfied ? '<span class="satisfied-dot" title="开工条件满足"></span>' : '')
+      + '<span class="port" title="拖到另一节点 = 加前置关系（拖出方为前置）"></span>'
+      + '</div>';
+  });
+
+  canvas.innerHTML = '<svg class="link-svg" aria-hidden="true">' + svgInner + '</svg>' + nodesHtml;
+  attachNodeInteractions(canvas);
+  renderLineDetail();
+}
+
+/* ---- 连线详情面板（画布下方，仿参考组件） ---- */
+function renderLineDetail() {
+  const textEl = $('lineDetailText');
+  const btn = $('lineDeleteBtn');
+  const line = graphCache.lines.find(l => l.lineId === selectedLineId) || null;
+  if (!line) {
+    textEl.innerHTML = '点一条连线可查看前置关系详情；从节点右侧圆点拖到另一节点 = 加前置关系；拖动节点自动对齐。';
+    btn.style.display = 'none';
+    return;
+  }
+  const from = graphCache.nodes.find(n => n.nodeId === line.fromNodeId);
+  const to = graphCache.nodes.find(n => n.nodeId === line.toNodeId);
+  textEl.innerHTML = '前置：<span class="val">' + esc(to ? to.name : line.toFunTestItemId) + '</span>'
+    + ' → 当前：<span class="val">' + esc(from ? from.name : line.fromFunTestItemId) + '</span>';
+  btn.style.display = '';
+}
+
+/* ---- 画布坐标（px，相对画布容器） ---- */
+function canvasPoint(evt) {
+  const rect = $('canvas').getBoundingClientRect();
+  return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+}
+
+/* ---- 对齐吸附：拖动时贴近其他节点边缘/中线（±ALIGN_PX）显示参考线，松手自动贴齐 ---- */
+function axisEdges(size) {
+  return [{ off: 0, name: '边缘' }, { off: size / 2, name: '中线' }, { off: size, name: '边缘' }];
+}
+function alignCandidate(nodeId, nodePos, axis) {
+  const size = axis === 'x' ? NODE_W : NODE_H;
+  let best = null;
+  Object.keys(lastPos).forEach(otherId => {
+    if (otherId === nodeId) return;
+    const o = lastPos[otherId];
+    const origin = axis === 'x' ? o.x : o.y;
+    axisEdges(size).forEach(se => {
+      axisEdges(size).forEach(oe => {
+        const line = origin + oe.off;
+        const delta = line - (nodePos + se.off);
+        if (Math.abs(delta) > ALIGN_PX) return;
+        if (best && Math.abs(delta) >= Math.abs(best.delta)) return;
+        best = { delta, line, peer: otherId, edgeName: se.name };
+      });
+    });
+  });
+  return best;
+}
+
+function attachNodeInteractions(canvas) {
+  // 节点卡片：拖动调整位置（对齐参考线 + 松手贴齐）；未移动视为单击（选中为当前功能项）
+  canvas.querySelectorAll('.seq-node').forEach(nodeEl => {
+    nodeEl.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return;
+      ev.stopPropagation();
+      const nodeId = nodeEl.getAttribute('data-node-id');
+      const start = canvasPoint(ev);
+      const orig = lastPos[nodeId] ? Object.assign({}, lastPos[nodeId]) : start;
+      let moved = false;
+      const onMove = e => {
+        const p = canvasPoint(e);
+        if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < 4) return;
+        moved = true;
+        const nx = orig.x + p.x - start.x, ny = orig.y + p.y - start.y;
+        const h = alignCandidate(nodeId, nx, 'x');
+        const v = alignCandidate(nodeId, ny, 'y');
+        dragGuides = { x: h ? h.line : null, y: v ? v.line : null }; // 拖动中只显示参考线，不吸附
+        manualPos[nodeId] = { x: nx, y: ny };
+        requestAnimationFrame(() => renderGraph(graphCache));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        dragGuides = { x: null, y: null };
+        if (!moved) {
+          curFunItemId = nodeEl.getAttribute('data-fun-item-id');
+          beforeFunItemId = null;
+          refreshSelectionAndLines();
+          toast('已选中功能项：' + (findFunItemName(curFunItemId) || curFunItemId), true);
+          return;
+        }
+        // 松手：贴齐到最近的对齐线（边缘/中线）
+        const cur = manualPos[nodeId];
+        if (!cur) return;
+        const h = alignCandidate(nodeId, cur.x, 'x');
+        const v = alignCandidate(nodeId, cur.y, 'y');
+        const notes = [];
+        if (h) { cur.x += h.delta; notes.push('与「' + (nodeNameById[h.peer] || h.peer) + '」左右对齐（' + h.edgeName + '）'); }
+        if (v) { cur.y += v.delta; notes.push('与「' + (nodeNameById[v.peer] || v.peer) + '」上下对齐（' + v.edgeName + '）'); }
+        renderGraph(graphCache);
+        toast(notes.length ? notes.join('，') : '附近没有可对齐的节点，保持松手位置', true);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    // 右侧端口：拖到目标节点 = 加前置关系（拖出方为前置，拖拽方向即箭头方向）
+    nodeEl.querySelector('.port').addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      const p = canvasPoint(ev);
+      wire = { fromFunItemId: nodeEl.getAttribute('data-fun-item-id'), x: p.x, y: p.y };
+      const onMove = e => {
+        const q = canvasPoint(e);
+        wire.x = q.x; wire.y = q.y;
+        requestAnimationFrame(() => renderGraph(graphCache));
+      };
+      const onUp = e => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        const fromFunItemId = wire ? wire.fromFunItemId : null;
+        wire = null;
+        renderGraph(graphCache);
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const target = el && el.closest ? el.closest('.seq-node') : null;
+        if (target && fromFunItemId) connectFromPort(fromFunItemId, target.getAttribute('data-fun-item-id'));
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  });
+  // 连线：点击选中（高亮 + 详情面板）；阻止冒泡避免画布空白点击取消选中
+  canvas.querySelectorAll('.line-g').forEach(g => {
+    g.addEventListener('pointerdown', ev => ev.stopPropagation());
+    g.addEventListener('click', ev => {
+      ev.stopPropagation();
+      selectedLineId = g.getAttribute('data-line-id');
+      renderGraph(graphCache);
+    });
+  });
+}
+
+async function connectFromPort(sourceFunItemId, targetFunItemId) {
+  // 拖拽方向即箭头方向：源=前置，目标=当前
+  try {
+    if (sourceFunItemId === targetFunItemId) { toast('前置功能项不能是当前功能项！', false); return; }
+    const data = await provider.addLine({ modelId: currentModel(), sortie: currentSortie(), funItemId: targetFunItemId, beforeFunItemId: sourceFunItemId });
+    clearManual(); // 图结构变更：按新图组重新自动布局
+    renderGraph(data);
+    refreshLineList(data);
+    toast('前置关系添加成功', true);
+  } catch (e) { toast(e.message || String(e), false); }
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function findFunItemName(id) {
+  if (funItemNameMap[id]) return funItemNameMap[id];
+  const mock = mockProvider.db.funItems.find(f => f.id === id);
+  return mock ? mock.name : null;
+}
+
+/* ---- 面板刷新 ---- */
+let layoutKey = ''; // 机型|架次 —— 切换时清空手动位置、重新自动布局
+async function refreshAll(withStartupStatus) {
+  try {
+    const modelId = currentModel();
+    const sortie = currentSortie();
+    const key = modelId + '|' + sortie;
+    if (key !== layoutKey) {
+      layoutKey = key;
+      clearManual();
+    }
+    const funItems = await provider.listFunTestItems(modelId, sortie, funItemKeyword);
+    renderFunItemList(funItems);
+    const graph = await provider.getGraph(modelId, sortie, withStartupStatus);
+    renderGraph(graph);
+    refreshLineList(graph);
+    refreshAirStatus();
+  } catch (e) {
+    toast(e.message || String(e), false);
+  }
+}
+
+function renderFunItemList(items) {
+  items.forEach(f => { if (f.name) funItemNameMap[f.funTestItemId] = f.name; });
+  const box = $('funItemList');
+  box.innerHTML = items.map(f =>
+    '<div class="fun-item-row' + (f.funTestItemId === curFunItemId ? ' selected' : '') + '" data-id="' + esc(f.funTestItemId) + '">'
+    + '<div><div>' + esc(f.name) + '</div><div class="meta">' + esc(f.code) + ' / ' + esc(f.version) + ' / 架次范围：' + esc(f.sortieRange) + '</div></div>'
+    + '<button class="ghost" data-before="1">设为前置</button>'
+    + '</div>').join('');
+  box.querySelectorAll('.fun-item-row').forEach(row => {
+    row.addEventListener('click', () => {
+      curFunItemId = row.getAttribute('data-id');
+      renderFunItemList(items);
+      refreshSelectionAndLines();
+    });
+    row.querySelector('button').addEventListener('click', (e) => {
+      e.stopPropagation();
+      beforeFunItemId = row.getAttribute('data-id');
+      renderFunItemList(items);
+      refreshSelectionAndLines();
+    });
+  });
+}
+
+function refreshSelectionAndLines() {
+  $('curItem').textContent = findFunItemName(curFunItemId) || '未选择';
+  $('beforeItem').textContent = findFunItemName(beforeFunItemId) || '未选择';
+  refreshLineList(graphCache);
+}
+
+function refreshLineList(graph) {
+  const box = $('lineList');
+  const lines = (graph ? graph.lines : []).filter(l => l.fromFunTestItemId === curFunItemId);
+  if (!curFunItemId) { box.innerHTML = '<div class="legend">选择当前功能项后显示</div>'; return; }
+  if (!lines.length) { box.innerHTML = '<div class="legend">该功能项暂无前置关系</div>'; return; }
+  box.innerHTML = lines.map(l =>
+    '<div class="line-row"><span><span class="arrow-hint">←</span>前置：' + esc(findFunItemName(l.toFunTestItemId) || l.toFunTestItemId) + '</span>'
+    + '<button class="danger" data-line-id="' + esc(l.lineId) + '">删除</button></div>').join('');
+  box.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        const data = await provider.deleteLine(btn.getAttribute('data-line-id'));
+        clearManual(); // 图结构变更：按新图组重新自动布局
+        renderGraph(data);
+        refreshLineList(data);
+        toast('删除成功', true);
+      } catch (e) { toast(e.message || String(e), false); }
+    });
+  });
+}
+
+async function refreshAirStatus() {
+  try {
+    const code = modelCode();
+    if (!code) { $('airStatusBody').innerHTML = ''; return; }
+    const rows = await provider.getAirStatus(code, currentSortie());
+    $('airStatusBody').innerHTML = rows.map(r =>
+      '<tr><td>' + esc(r.jxbm) + '</td><td>' + esc(r.mc) + '</td><td>' + esc(r.xh) + '</td><td>' + esc(r.th)
+      + '</td><td>' + esc(r.llsl) + '</td><td>' + esc(r.ajsl) + '</td><td>' + esc(r.jxjc) + '</td></tr>').join('')
+      || '<tr><td colspan="7">无数据（点「同步」从第三方 Mock 拉取）</td></tr>';
+  } catch (e) { toast(e.message || String(e), false); }
+}
+
+/* ---- 事件绑定 ---- */
+const modelCodeById = {}; // modelId -> code（MOCK/API 通用；API 模式来自 /api/v1/models，避免依赖 mock 机型数据）
+function initModels() {
+  const models = provider.listModels();
+  if (models && models.then) {
+    // API 模式：异步
+    return models.then(list => fillModels(list)).catch(e => toast(e.message, false));
+  }
+  fillModels(models);
+  return Promise.resolve();
+}
+function fillModels(list) {
+  const sel = $('modelSel');
+  const cur = sel.value;
+  (list || []).forEach(m => { modelCodeById[m.id] = m.code; });
+  sel.innerHTML = (list || []).map(m => '<option value="' + esc(m.id) + '">' + esc(m.name) + '（' + esc(m.code) + '）</option>').join('');
+  if (cur && (list || []).some(m => m.id === cur)) sel.value = cur;
+}
+
+$('modeSel').addEventListener('change', () => {
+  const api = $('modeSel').value === 'api';
+  provider = api ? apiProvider : mockProvider;
+  $('apiLoginArea').style.display = api ? '' : 'none';
+  $('resetBtn').style.display = api ? 'none' : '';
+  curFunItemId = beforeFunItemId = null;
+  clearManual();
+  // 等机型列表加载完成后再刷新，避免 API 模式用旧 Mock 机型 ID 发请求
+  initModels().then(() => refreshAll(false));
+});
+// 功能项列表搜索（防抖 250ms，MOCK 内存过滤 / API 走 name 参数）
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+$('funItemSearch').addEventListener('input', debounce(() => {
+  funItemKeyword = $('funItemSearch').value.trim();
+  refreshAll(false);
+}, 250));
+$('refreshBtn').addEventListener('click', () => refreshAll(false));
+// 自动整理：清空手动位置，按图组重新自动布局
+$('autoArrangeBtn').addEventListener('click', () => {
+  clearManual();
+  renderGraph(graphCache);
+  toast('已按图组从左到右重新自动布局', true);
+});
+// 画布空白处点击：取消连线选中（仿参考组件）
+$('canvas').addEventListener('pointerdown', () => {
+  if (selectedLineId) {
+    selectedLineId = null;
+    renderGraph(graphCache);
+  }
+});
+// 连线详情面板：删除选中的前置关系
+$('lineDeleteBtn').addEventListener('click', async () => {
+  if (!selectedLineId) return;
+  try {
+    const data = await provider.deleteLine(selectedLineId);
+    selectedLineId = null;
+    clearManual(); // 图结构变更：按新图组重新自动布局
+    renderGraph(data);
+    refreshLineList(data);
+    toast('删除成功', true);
+  } catch (e) { toast(e.message || String(e), false); }
+});
+$('modelSel').addEventListener('change', () => { curFunItemId = beforeFunItemId = null; refreshAll(false); });
+$('sortieInput').addEventListener('change', () => { curFunItemId = beforeFunItemId = null; refreshAll(false); });
+
+$('addLineBtn').addEventListener('click', async () => {
+  if (!curFunItemId) { toast('请先在功能项列表选择当前功能项', false); return; }
+  if (!beforeFunItemId) { toast('请选择前置功能项（功能项列表行内「设为前置」）', false); return; }
+  if (curFunItemId === beforeFunItemId) { toast('前置功能项不能是当前功能项！', false); return; }
+  try {
+    const data = await provider.addLine({ modelId: currentModel(), sortie: currentSortie(), funItemId: curFunItemId, beforeFunItemId });
+    clearManual(); // 图结构变更：按新图组重新自动布局
+    renderGraph(data);
+    refreshLineList(data);
+    toast('前置关系添加成功', true);
+  } catch (e) { toast(e.message || String(e), false); }
+});
+
+$('resetBtn').addEventListener('click', () => {
+  mockProvider.reset(MOCK_INIT);
+  curFunItemId = beforeFunItemId = null;
+  clearManual();
+  initModels();
+  refreshAll(false);
+  toast('MOCK 数据已重置', true);
+});
+
+$('syncBtn').addEventListener('click', async () => {
+  try {
+    const code = modelCode();
+    if (!code) { toast('请先选择机型', false); return; }
+    await provider.syncAirStatus({ modelCode: code, sortie: currentSortie() });
+    refreshAirStatus();
+    toast('飞机状态数据同步成功！', true);
+  } catch (e) { toast(e.message || String(e), false); }
+});
+
+$('calcBtn').addEventListener('click', async () => {
+  try {
+    const data = await provider.calculate({ modelId: currentModel(), sortie: currentSortie(), isNew: $('isNewChk').checked ? '1' : '0' });
+    renderGraph(data);
+    refreshAirStatus();
+    toast('开工条件计算完成', true);
+  } catch (e) { toast(e.message || String(e), false); }
+});
+
+$('loginBtn').addEventListener('click', async () => {
+  try {
+    await apiProvider.login($('username').value.trim(), $('password').value);
+    $('loginState').textContent = '已登录';
+    $('loginState').style.color = '#00a853';
+    toast('登录成功', true);
+    initModels().then(() => refreshAll(false));
+  } catch (e) {
+    $('loginState').textContent = '未登录';
+    $('loginState').style.color = '#c0392b';
+    toast(e.message || String(e), false);
+  }
+});
+
+/* ---- 启动 ---- */
+initModels();
+refreshAll(false);
+</script>
+</body>
+</html>

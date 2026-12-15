@@ -1,0 +1,14 @@
+---
+description: 改代码与迁移旧系统时的协作红线：确认路径、不覆盖已有实现、旧库只读、写库先问
+alwaysApply: true
+---
+
+# 协作红线
+
+- 动手前确认用户实际使用的工程路径。本仓库前端目录是 `air_test_web_ai/`。
+- 不覆盖用户已有实现。改页面前先看现状；已有菜单和原型保留，新实现用新路由并存，由用户决定去留。
+- 旧 MapleTR4J 仓库 `D:/dev/project/companies/rainfe/132/code` 只读，不改其中任何文件。产出文档放本仓库。
+- 数据库写操作、下载依赖、修改 docker-compose 等基础设施配置前先问用户。
+- 生产库只读，不做 DML/DDL。测试库查询可用项目 MySQL MCP；写操作同样先问。
+- 从旧平台迁移菜单、页面或业务域时，先读 `.claude/skills/legacy-domain-migration/SKILL.md` 和 `references/legacy-platform-map.md`。先盘点、再设计、后实现。不确定处标「需人工确认」，不编造业务规则。
+- 前端请求用 `lib/http-client.ts` 的 `requestGatewayJSON`（BFF，path 不含 `/api/v1`），响应解包 `{success,data,message}`。不要新写 api-client。

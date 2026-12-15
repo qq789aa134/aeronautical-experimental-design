@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://aed.com/workflow">
+    <process id="task-approval-process" name="Task Approval Process" isExecutable="true">
+        <startEvent id="startEvent"/>
+        <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="managerApprove"/>
+        <userTask id="managerApprove" name="Manager Approve"/>
+        <sequenceFlow id="flow2" sourceRef="managerApprove" targetRef="inspectorApprove"/>
+        <userTask id="inspectorApprove" name="Inspector Approve"/>
+        <sequenceFlow id="flow3" sourceRef="inspectorApprove" targetRef="endEvent"/>
+        <endEvent id="endEvent"/>
+    </process>
+</definitions>

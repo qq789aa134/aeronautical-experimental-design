@@ -1,0 +1,28 @@
+---
+description: 航空试验设计平台的技术栈、模块端口、主键、接口返回与文档约定
+alwaysApply: true
+---
+
+# 项目约定
+
+后端 Spring Boot 3.3 微服务 + 前端 Next.js（`air_test_web_ai/`）。JDK 17，MyBatis-Plus。中间件：MySQL、Redis、Kafka、Nacos。
+
+## 模块与端口
+
+- `common/common-core`、`common/common-web`：`ApiResponse`、统一异常
+- gateway 8080 / auth 8081 / aircraft 8083 / sortie 8084 / task 8085 / workflow 8086 / base 8087
+- 启动顺序：auth → aircraft → sortie → task → workflow → gateway
+- 开发期可关 Nacos：`--spring.cloud.nacos.discovery.enabled=false --spring.cloud.nacos.config.enabled=false`
+- 编译：`mvn -pl services/<module> -am compile`
+
+## 必须遵守
+
+- 主键：`String id` + `@TableId(type = IdType.ASSIGN_UUID)`，库列 `CHAR(36)`，32 位无横杠 UUID。禁止 `Long id` + `IdType.AUTO`
+- 返回体：`ApiResponse<T>{ success, data, message }`。业务错误抛 `IllegalArgumentException`，Controller 捕获后 `ApiResponse.fail`。未认证 401，无权限 403
+- REST 类级路径：`/api/v1/{模块接口名}/{类接口名}`。第三段是模块接口名，第四段是类接口名。例：`@RequestMapping("/api/v1/workflow/Design")`。方法 Mapping 一般一层（一个 `/`，如 `/models`），最多两层（如 `/models/{id}`）。超过两层须在注释和接口文档里说明原因。存量接口未按此规则的，不要自行批量改路径。GET 列表/详情/树，POST 新建，PUT `/{id}` 更新，DELETE `/{id}` 删除
+- Controller 与 Service 写中文 JavaDoc。构造器注入，手写 getter/setter，不用 Lombok。时间用 `LocalDateTime`
+- 文档用中文；代码、命令、变量名、路径用英文
+- 新增或修改接口：写 `services/<module>/docs/api/<service>/NN-接口名.md`（请求/返回参数、成功示例、错误示例），并同步 `docs/接口总览.md`。设计改动同步对应设计文档
+- 新路径前缀加到 gateway 的 `application.yml` Path 列表
+
+建表、实体、Mapper、Service、Controller 的完整步骤在 `.claude/skills/crud-business/SKILL.md`，动手前先读。

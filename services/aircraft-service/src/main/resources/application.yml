@@ -1,0 +1,40 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: aircraft-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+      config:
+        server-addr: 127.0.0.1:8848
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/aeronautical_experimental_design_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: wuhong
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+security:
+  jwt:
+    secret: aed-demo-secret-key-aed-demo-secret-key
+
+service:
+  base:
+    url: http://localhost:8087
+
+# 功能项 PDF 导出并发保护。核心线程数与最大线程数相同，避免队列未满时只跑少量线程。
+# 同时受理上限 = max-pool-size + queue-capacity
+aircraft:
+  pdf-export:
+    core-pool-size: 4
+    max-pool-size: 4
+    queue-capacity: 8
+    keep-alive-seconds: 60
+    memory-usage-threshold: 0.8
+    async-timeout-seconds: 300

@@ -1,0 +1,7 @@
+功能项 PDF 导出使用字体：阿里巴巴普惠体 3.0（Alibaba PuHuiTi 3.0）
+- 来源：npm 包 @fontpkg/alibaba-puhuiti-3-0（registry.npmmirror.com）
+- 原始文件：AlibabaPuHuiTi-3-55-Regular.ttf / AlibabaPuHuiTi-3-85-Bold.ttf
+- 处理：使用 fonttools 子集化（保留常用 CJK/拉丁/标点/符号字符集，去除 hinting 数据无效时的冗余表），
+  以减小 jar 与导出 PDF 体积；未修改字形。
+- 授权：阿里巴巴普惠体 3.0 允许免费商用（含文档嵌入），详见阿里巴巴普惠体官方授权说明
+  https://www.alibabafonts.com/#/font
