@@ -35,6 +35,7 @@ mvn -pl services/aircraft-service -am package -DskipTests
 - 接口统一返回 `ApiResponse<T>{ success, data, message }`（见 `common/common-web/.../ApiResponse.java`）
 - 文档用中文；代码、命令、变量名、路径用英文
 - 类级路径 `/api/v1/{模块接口名}/{类接口名}`：第三段是模块接口名，第四段是类接口名，例 `/api/v1/workflow/Design`。方法 Mapping 一般一层（一个 `/`），最多两层；超过两层须在注释和接口文档里说明。存量接口不要自行批量改路径
+- 开启流程、审批流程、消息队列配置按三个目录组织：`startworkflow`、`approvalworkflow`、`rabbitmqconfig`。细则见 `.cursor/rules/workflow-packages.mdc`
 
 ## 中间件
 

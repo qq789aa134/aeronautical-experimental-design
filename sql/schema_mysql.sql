@@ -187,6 +187,8 @@ CREATE TABLE IF NOT EXISTS aircraft_test_items (
   secret_level VARCHAR(20) NULL COMMENT '密级',
   version VARCHAR(20) NOT NULL DEFAULT '1.0' COMMENT '版本号(本期固定1.0，不提供升版)',
   release_state ENUM('draft', 'released') NOT NULL DEFAULT 'draft' COMMENT '发布状态：draft未发布/released已发布',
+  approval_status VARCHAR(32) NOT NULL DEFAULT 'none' COMMENT '审批状态：none未进入审批/pending审批中/approved已通过/rejected已拒绝/cancelled已取消',
+  workflow_instance_id VARCHAR(64) NULL COMMENT '当前关联的流程实例ID（Flowable 生成）',
   sindex INT NULL COMMENT '排序号(同一结构部件下列表内排序，升序，空值在前)',
   created_by CHAR(36) NULL COMMENT '创建人用户ID(UUID)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -194,7 +196,8 @@ CREATE TABLE IF NOT EXISTS aircraft_test_items (
   released_at DATETIME NULL COMMENT '发布时间',
   KEY idx_aircraft_test_items_model (model_id) COMMENT '所属机型索引',
   KEY idx_aircraft_test_items_part (part_id) COMMENT '所属结构部件索引(树挂接键)',
-  KEY idx_aircraft_test_items_release_state (release_state) COMMENT '发布状态索引'
+  KEY idx_aircraft_test_items_release_state (release_state) COMMENT '发布状态索引',
+  KEY idx_aircraft_test_items_approval_status (approval_status) COMMENT '审批状态索引'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='试验项表';
 
 -- 2) 功能项表：挂在试验项下（test_item_id 为树挂接键）

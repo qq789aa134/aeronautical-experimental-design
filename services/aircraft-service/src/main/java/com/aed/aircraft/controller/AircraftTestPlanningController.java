@@ -160,6 +160,7 @@ public class AircraftTestPlanningController {
 
     /**
      * 发布试验项（直接置为已发布；不级联其下功能项）。请求体可空，可携带 releasedBy。
+     * 发布成功后异步投递 RabbitMQ 启动流程命令，调用方仍立即拿到已发布实体。
      */
     @PreAuthorize("hasAuthority('testplan:release')")
     @PostMapping("/test-planning/test-items/{id}/release")
@@ -174,7 +175,7 @@ public class AircraftTestPlanningController {
     }
 
     /**
-     * 撤回试验项（置回未发布；不联动其下功能项）。
+     * 撤回试验项（置回未发布；不联动其下功能项）。同时把审批状态回到 none。
      */
     @PreAuthorize("hasAuthority('testplan:release')")
     @PostMapping("/test-planning/test-items/{id}/recall")

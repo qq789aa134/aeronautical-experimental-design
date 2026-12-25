@@ -24,5 +24,6 @@ alwaysApply: true
 - 文档用中文；代码、命令、变量名、路径用英文
 - 新增或修改接口：写 `services/<module>/docs/api/<service>/NN-接口名.md`（请求/返回参数、成功示例、错误示例），并同步 `docs/接口总览.md`。设计改动同步对应设计文档
 - 新路径前缀加到 gateway 的 `application.yml` Path 列表
+- 开启流程、审批流程、消息队列配置按三个目录组织：`startworkflow`、`approvalworkflow`、`rabbitmqconfig`。细则见 `.cursor/rules/workflow-packages.mdc`
 
 建表、实体、Mapper、Service、Controller 的完整步骤在 `.claude/skills/crud-business/SKILL.md`，动手前先读。

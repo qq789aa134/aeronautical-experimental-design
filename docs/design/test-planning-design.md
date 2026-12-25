@@ -124,6 +124,8 @@ CREATE TABLE IF NOT EXISTS aircraft_test_items (
   secret_level VARCHAR(20) NULL COMMENT '密级',
   version VARCHAR(20) NOT NULL DEFAULT '1.0' COMMENT '版本号(本期固定1.0，不提供升版)',
   release_state ENUM('draft', 'released') NOT NULL DEFAULT 'draft' COMMENT '发布状态：draft未发布/released已发布',
+  approval_status VARCHAR(32) NOT NULL DEFAULT 'none' COMMENT '审批状态：none未进入审批/pending审批中/approved已通过/rejected已拒绝/cancelled已取消',
+  workflow_instance_id VARCHAR(64) NULL COMMENT '当前关联的流程实例ID（Flowable 生成）',
   sindex INT NULL COMMENT '排序号(同一结构部件下列表内排序，升序，空值在前)',
   created_by CHAR(36) NULL COMMENT '创建人用户ID(UUID)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -131,7 +133,8 @@ CREATE TABLE IF NOT EXISTS aircraft_test_items (
   released_at DATETIME NULL COMMENT '发布时间',
   KEY idx_aircraft_test_items_model (model_id),
   KEY idx_aircraft_test_items_part (part_id),
-  KEY idx_aircraft_test_items_release_state (release_state)
+  KEY idx_aircraft_test_items_release_state (release_state),
+  KEY idx_aircraft_test_items_approval_status (approval_status)
 );
 ```
 
@@ -493,8 +496,9 @@ CREATE TABLE IF NOT EXISTS aircraft_fun_test_points (
 - 业务规则：
   1. 试验项不存在 → `试验项不存在`；
   2. 已发布 → `当前数据已发布，不能重复发布`（旧文案「勾选的数据存在已审批的数据，不能重复发起流程！」的新模型适配）；
-  3. 成功：`release_state='released'`，记录 `released_by`/`released_at`；
-  4. **不级联**其下功能项（旧系统按层级分别发起发布，试验项发布完成不影响功能项状态——证据：`TestItemWorkflowListener` 无子级联动代码）。
+  3. 成功：`release_state='released'`，记录 `released_by`/`released_at`；`approval_status='pending'`；
+  4. **不级联**其下功能项（旧系统按层级分别发起发布，试验项发布完成不影响功能项状态——证据：`TestItemWorkflowListener` 无子级联动代码）；
+  5. 事务提交后向 RabbitMQ 投递启动流程命令（`processKey=test_item_release`），由 workflow-service 开启审批实例。调用方仍立即拿到已发布实体；消息失败不回滚发布。
 - 返回：发布后的试验项实体。
 
 错误示例：
@@ -792,7 +796,7 @@ draft ──发布──> released
 | 3 | 试验项新增 | `testItemPlan.js addTestItem` → `productdataexchange.save("PrdTestItem")` | 接口 3 `POST /test-items` | 去掉检入/检出初始化；模板改为可空 `templateId`（需人工确认） |
 | 4 | 试验项详情/编辑 | `productdataexchange.getDataById/save`（PrdTestItem） | 接口 4/5 `GET/PUT /test-items/{id}` | 编辑权限由 CHECKSTATE 判断改为 `release_state` 判断 |
 | 5 | 试验项删除 | `testItemPlan.js delCheckBefore` + 删除 | 接口 6 `DELETE /test-items/{id}` | 保留"已发布不允许删除"；新增子级校验（需人工确认） |
-| 6 | 试验项发布 | `release(dataType=1)`：`TVD_LIST_PRDTESTITEM` + Activiti 流程 `TestDataRelease`；完成后 `TestItemWorkflowListener` 置 `RELEASESTATE=1` | 接口 7 `POST /test-items/{id}/release` | 审批流程取消（待确认），直接状态变更 |
+| 6 | 试验项发布 | `release(dataType=1)`：`TVD_LIST_PRDTESTITEM` + Activiti 流程 `TestDataRelease`；完成后 `TestItemWorkflowListener` 置 `RELEASESTATE=1` | 接口 7 `POST /test-items/{id}/release` | 仍直接置为已发布；成功后异步启动 `test_item_release` 审批，回调只更新 `approval_status` |
 | 7 | 试验项撤回 | 前端 `testWkBack`/流程撤回后事件 `objWkBack` | 接口 8 `POST /test-items/{id}/recall` | 同上 |
 | 8 | 功能项列表 | `TVD_LIST_TESTITEMFUNCTION` | 接口 9 `GET /fun-test-items` | 同 #2 |
 | 9 | 功能项新增 | `addFunctionItem` → `save("FunctionTestItem")` | 接口 10 `POST /fun-test-items` | 保留"上级未发布不能新增"校验待确认 |

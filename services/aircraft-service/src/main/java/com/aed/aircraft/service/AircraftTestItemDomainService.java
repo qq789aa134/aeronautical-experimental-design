@@ -6,25 +6,38 @@ import com.aed.aircraft.entity.AircraftTestItemEntity;
 import com.aed.aircraft.mapper.AircraftFunTestItemMapper;
 import com.aed.aircraft.mapper.AircraftModelPartMapper;
 import com.aed.aircraft.mapper.AircraftTestItemMapper;
+import com.aed.aircraft.enums.ReleaseState;
+import com.aed.aircraft.workflow.approvalworkflow.statemachine.TestItemApprovalStateMachine;
+import com.aed.aircraft.workflow.startworkflow.event.RabbitWorkflowStartPublisher;
+import com.aed.common.core.workflow.approvalworkflow.ApprovalAction;
+import com.aed.common.core.workflow.approvalworkflow.WorkflowStatus;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 试验项领域服务：列表、详情、增删改、发布与撤回。
+ * 发布仍直接改 {@code release_state}，成功后投递启动流程命令；审批回调只更新审批状态。
+ */
 @Service
 public class AircraftTestItemDomainService {
 
     private final AircraftTestItemMapper testItemMapper;
     private final AircraftFunTestItemMapper funTestItemMapper;
     private final AircraftModelPartMapper partMapper;
+    private final RabbitWorkflowStartPublisher workflowStartPublisher;
 
     public AircraftTestItemDomainService(AircraftTestItemMapper testItemMapper, AircraftFunTestItemMapper funTestItemMapper,
-                                         AircraftModelPartMapper partMapper) {
+                                         AircraftModelPartMapper partMapper,
+                                         RabbitWorkflowStartPublisher workflowStartPublisher) {
         this.testItemMapper = testItemMapper;
         this.funTestItemMapper = funTestItemMapper;
         this.partMapper = partMapper;
+        this.workflowStartPublisher = workflowStartPublisher;
     }
 
     /**
@@ -76,7 +89,9 @@ public class AircraftTestItemDomainService {
         item.setId(null);
         item.setModelId(part.getModelId());
         item.setVersion("1.0");
-        item.setReleaseState("draft");
+        item.setReleaseState(ReleaseState.DRAFT.code());
+        item.setApprovalStatus(WorkflowStatus.NONE.code());
+        item.setWorkflowInstanceId(null);
         item.setSindex(null);
         item.setCreatedAt(null);
         item.setReleasedBy(null);
@@ -91,7 +106,7 @@ public class AircraftTestItemDomainService {
      */
     public AircraftTestItemEntity updateTestItem(String id, AircraftTestItemEntity item) {
         AircraftTestItemEntity existing = requireTestItemExists(id);
-        if ("released".equals(existing.getReleaseState())) {
+        if (ReleaseState.RELEASED.matches(existing.getReleaseState())) {
             throw new IllegalArgumentException("试验项已发布，不允许修改，请先撤回");
         }
         // 请求体未携带任何可更新字段（如 {}）：按「未传字段不更新」语义直接返回现有实体（幂等空操作），
@@ -120,7 +135,7 @@ public class AircraftTestItemDomainService {
      */
     public void deleteTestItem(String id) {
         AircraftTestItemEntity existing = requireTestItemExists(id);
-        if ("released".equals(existing.getReleaseState())) {
+        if (ReleaseState.RELEASED.matches(existing.getReleaseState())) {
             throw new IllegalArgumentException("试验项已发布，不允许删除");
         }
         Long childCount = funTestItemMapper.selectCount(new LambdaQueryWrapper<AircraftFunTestItemEntity>()
@@ -133,34 +148,68 @@ public class AircraftTestItemDomainService {
 
     /**
      * 发布试验项：直接置为已发布并记录发布人与发布时间；不级联其下功能项。
+     * 审批状态进入 pending。事务提交后向 workflow-service 投递启动流程命令，发送失败不回滚发布。
      */
+    @Transactional
     public AircraftTestItemEntity releaseTestItem(String id, String releasedBy) {
         AircraftTestItemEntity existing = requireTestItemExists(id);
-        if ("released".equals(existing.getReleaseState())) {
+        if (ReleaseState.RELEASED.matches(existing.getReleaseState())) {
             throw new IllegalArgumentException("当前数据已发布，不能重复发布");
         }
         String operator = (releasedBy == null || releasedBy.isBlank()) ? null : releasedBy;
+        WorkflowStatus nextApproval = TestItemApprovalStateMachine.afterRelease(existing.getApprovalStatus());
         testItemMapper.update(null, new LambdaUpdateWrapper<AircraftTestItemEntity>()
                 .eq(AircraftTestItemEntity::getId, id)
-                .set(AircraftTestItemEntity::getReleaseState, "released")
+                .set(AircraftTestItemEntity::getReleaseState, ReleaseState.RELEASED.code())
                 .set(AircraftTestItemEntity::getReleasedBy, operator)
-                .set(AircraftTestItemEntity::getReleasedAt, LocalDateTime.now()));
-        return testItemMapper.selectById(id);
+                .set(AircraftTestItemEntity::getReleasedAt, LocalDateTime.now())
+                .set(AircraftTestItemEntity::getApprovalStatus, nextApproval.code())
+                .set(AircraftTestItemEntity::getWorkflowInstanceId, null));
+        AircraftTestItemEntity released = testItemMapper.selectById(id);
+        workflowStartPublisher.publishTestItemReleaseAfterCommit(released);
+        return released;
     }
 
     /**
      * 撤回试验项：置回未发布并清空发布人与发布时间；不联动其下功能项。
+     * 审批状态回到 none，并清空流程实例 id。
      */
+    @Transactional
     public AircraftTestItemEntity recallTestItem(String id) {
         AircraftTestItemEntity existing = requireTestItemExists(id);
-        if (!"released".equals(existing.getReleaseState())) {
+        if (!ReleaseState.RELEASED.matches(existing.getReleaseState())) {
             throw new IllegalArgumentException("当前数据未发布，不能撤回");
         }
         testItemMapper.update(null, new LambdaUpdateWrapper<AircraftTestItemEntity>()
                 .eq(AircraftTestItemEntity::getId, id)
-                .set(AircraftTestItemEntity::getReleaseState, "draft")
+                .set(AircraftTestItemEntity::getReleaseState, ReleaseState.DRAFT.code())
                 .set(AircraftTestItemEntity::getReleasedBy, null)
-                .set(AircraftTestItemEntity::getReleasedAt, null));
+                .set(AircraftTestItemEntity::getReleasedAt, null)
+                .set(AircraftTestItemEntity::getApprovalStatus, TestItemApprovalStateMachine.afterRecall().code())
+                .set(AircraftTestItemEntity::getWorkflowInstanceId, null));
+        return testItemMapper.selectById(id);
+    }
+
+    /**
+     * 按审批回调更新试验项工作流状态与流程实例 id。
+     * 发布状态不在这里改：发布接口已经直接置为 released。
+     * 若历史数据仍是 draft 且流程已同意办结，则补做一次发布，兼容旧的“先审批后发布”路径。
+     */
+    @Transactional
+    public AircraftTestItemEntity applyReleaseApproval(String id, String instanceId, String actionCode, boolean processFinished) {
+        AircraftTestItemEntity existing = requireTestItemExists(id);
+        ApprovalAction action = ApprovalAction.fromCode(actionCode);
+        WorkflowStatus next = TestItemApprovalStateMachine.transit(existing.getApprovalStatus(), action, processFinished);
+        LambdaUpdateWrapper<AircraftTestItemEntity> update = new LambdaUpdateWrapper<AircraftTestItemEntity>()
+                .eq(AircraftTestItemEntity::getId, id)
+                .set(AircraftTestItemEntity::getApprovalStatus, next.code())
+                .set(AircraftTestItemEntity::getWorkflowInstanceId, instanceId);
+        if (processFinished && action == ApprovalAction.AGREE
+                && ReleaseState.DRAFT.matches(existing.getReleaseState())) {
+            update.set(AircraftTestItemEntity::getReleaseState, ReleaseState.RELEASED.code())
+                    .set(AircraftTestItemEntity::getReleasedAt, LocalDateTime.now());
+        }
+        testItemMapper.update(null, update);
         return testItemMapper.selectById(id);
     }
 

@@ -29,6 +29,8 @@ public class AircraftTestItemEntity {
     private String secretLevel;
     private String version;
     private String releaseState;
+    private String approvalStatus;
+    private String workflowInstanceId;
     private Integer sindex;
     private String createdBy;
     private LocalDateTime createdAt;
@@ -65,6 +67,10 @@ public class AircraftTestItemEntity {
     public void setVersion(String version) { this.version = version; }
     public String getReleaseState() { return releaseState; }
     public void setReleaseState(String releaseState) { this.releaseState = releaseState; }
+    public String getApprovalStatus() { return approvalStatus; }
+    public void setApprovalStatus(String approvalStatus) { this.approvalStatus = approvalStatus; }
+    public String getWorkflowInstanceId() { return workflowInstanceId; }
+    public void setWorkflowInstanceId(String workflowInstanceId) { this.workflowInstanceId = workflowInstanceId; }
     public Integer getSindex() { return sindex; }
     public void setSindex(Integer sindex) { this.sindex = sindex; }
     public String getCreatedBy() { return createdBy; }

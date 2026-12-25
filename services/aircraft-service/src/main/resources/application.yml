@@ -6,6 +6,8 @@ spring:
     name: aircraft-service
   cloud:
     nacos:
+      username: nacos
+      password: nacos
       discovery:
         server-addr: 127.0.0.1:8848
       config:
@@ -15,6 +17,12 @@ spring:
     url: jdbc:mysql://127.0.0.1:3306/aeronautical_experimental_design_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: root
     password: wuhong
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: guest
+    password: guest
+    connection-timeout: 3000
 
 mybatis-plus:
   configuration:

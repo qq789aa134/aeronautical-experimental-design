@@ -6,6 +6,8 @@ spring:
     name: workflow-service
   cloud:
     nacos:
+      username: nacos
+      password: nacos
       discovery:
         server-addr: 127.0.0.1:8848
       config:
@@ -17,6 +19,17 @@ spring:
     password: wuhong
   kafka:
     bootstrap-servers: 127.0.0.1:9092
+    producer:
+      properties:
+        # Kafka 不可用时快速失败，避免首次 metadata 等待（默认 60s）拖慢已提交的审批响应
+        max.block.ms: 3000
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: guest
+    password: guest
+    # RabbitMQ 不可用时快速失败，避免连接等待拖慢已提交的审批响应
+    connection-timeout: 3000
 
 mybatis-plus:
   configuration:

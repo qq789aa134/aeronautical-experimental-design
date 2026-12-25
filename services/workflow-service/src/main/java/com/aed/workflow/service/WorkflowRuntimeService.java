@@ -1,5 +1,8 @@
 package com.aed.workflow.service;
 
+import com.aed.common.core.workflow.approvalworkflow.ApprovalAction;
+import com.aed.common.core.workflow.approvalworkflow.ApprovalActionEvent;
+import com.aed.common.core.workflow.approvalworkflow.WorkflowStatus;
 import com.aed.common.security.model.CurrentUser;
 import com.aed.common.security.util.SecurityUtils;
 import com.aed.workflow.dto.WorkflowRuntimeInstanceView;
@@ -28,6 +31,7 @@ import org.flowable.engine.runtime.ProcessInstanceQuery;
 import org.flowable.task.api.Task;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,6 +85,7 @@ public class WorkflowRuntimeService {
     private final TaskService taskService;
     private final HistoryService historyService;
     private final IdentityService identityService;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public WorkflowRuntimeService(WfProcessModelMapper modelMapper,
                                   WfProcessModelVersionMapper versionMapper,
@@ -89,7 +94,8 @@ public class WorkflowRuntimeService {
                                   RuntimeService runtimeService,
                                   TaskService taskService,
                                   HistoryService historyService,
-                                  IdentityService identityService) {
+                                  IdentityService identityService,
+                                  ApplicationEventPublisher applicationEventPublisher) {
         this.modelMapper = modelMapper;
         this.versionMapper = versionMapper;
         this.userMapper = userMapper;
@@ -98,6 +104,7 @@ public class WorkflowRuntimeService {
         this.taskService = taskService;
         this.historyService = historyService;
         this.identityService = identityService;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     /**
@@ -106,7 +113,24 @@ public class WorkflowRuntimeService {
      */
     @Transactional
     public WorkflowRuntimeInstanceView start(WorkflowRuntimeStartRequest request) {
-        String userId = requireUserId();
+        return startWithInitiator(request, requireUserId(), false);
+    }
+
+    /**
+     * 通道消费启动入口：不依赖 HTTP 登录态，发起人取消息中的发布人。
+     * 同一 processKey + businessKey 已有在途实例时直接返回该实例，保证重复投递幂等。
+     */
+    @Transactional
+    public WorkflowRuntimeInstanceView startFromChannel(WorkflowRuntimeStartRequest request, String initiatorUserId) {
+        String userId = (initiatorUserId == null || initiatorUserId.isBlank()) ? "system" : initiatorUserId.trim();
+        return startWithInitiator(request, userId, true);
+    }
+
+    /**
+     * 开启流程的共用实现。idempotent 为 true 时，已有在途实例则不再新开。
+     */
+    private WorkflowRuntimeInstanceView startWithInitiator(WorkflowRuntimeStartRequest request, String userId,
+                                                           boolean idempotent) {
         if (request == null) {
             throw new WorkflowRuntimeException("请求体不能为空");
         }
@@ -136,6 +160,17 @@ public class WorkflowRuntimeService {
                 .singleResult();
         if (definition == null) {
             throw new WorkflowRuntimeException("流程尚未部署到引擎，不能开启");
+        }
+        if (idempotent && businessKey != null) {
+            List<ProcessInstance> running = runtimeService.createProcessInstanceQuery()
+                    .processDefinitionKey(processKey)
+                    .processInstanceBusinessKey(businessKey)
+                    .list();
+            if (running != null && !running.isEmpty()) {
+                log.info("通道启动流程幂等跳过 processKey={} businessKey={} instanceId={}",
+                        processKey, businessKey, running.get(0).getId());
+                return get(running.get(0).getId());
+            }
         }
         Map<String, Object> variables = normalizeVariables(request.getVariables());
         variables.put("initiator", userId);
@@ -251,14 +286,25 @@ public class WorkflowRuntimeService {
             throw new WorkflowRuntimeException("只有发起人或管理员可以结束流程");
         }
         String deleteReason = normalizeReason(reason);
+        String processKey = running.getProcessDefinitionKey();
+        String businessKey = running.getBusinessKey();
+        String title = running.getName();
+        String startUserId = running.getStartUserId();
         try {
             runtimeService.deleteProcessInstance(id, deleteReason);
         } catch (FlowableException ex) {
             throw new WorkflowRuntimeException(flowableReason("结束", ex));
         }
+        publishApprovalEvent(id, processKey, businessKey, title, startUserId,
+                ApprovalAction.END, userId, true);
         return get(id);
     }
 
+    /**
+     * 同意/拒绝的统一办结入口。
+     * 办结后发布 {@link ApprovalActionEvent}，由事务提交后监听器交给 {@code ApprovalCallback} 扇出到 RabbitMQ。
+     * 本方法只能被 @Transactional 的 agree/reject 调用：默认的 @TransactionalEventListener 在无事务上下文时静默丢事件。
+     */
     private WorkflowRuntimeInstanceView complete(String instanceId, String taskId, String comment, String outcome) {
         String userId = requireUserId();
         String id = requireInstanceId(instanceId);
@@ -288,7 +334,34 @@ public class WorkflowRuntimeService {
         } catch (FlowableException ex) {
             throw new WorkflowRuntimeException(flowableReason("办理", ex));
         }
+        // 办结后发布统一审批事件：监听器在事务提交后经 ApprovalCallback 发 RabbitMQ，失败不阻断审批。
+        // 事件放在 get(id) 之前，若 get 抛异常回滚，已发布事件因 AFTER_COMMIT 不触发而不会发出。
+        boolean processFinished = runtimeService.createProcessInstanceQuery()
+                .processInstanceId(id).singleResult() == null;
+        ApprovalAction action = ApprovalAction.fromCode(outcome);
+        publishApprovalEvent(id, running.getProcessDefinitionKey(), running.getBusinessKey(),
+                running.getName(), running.getStartUserId(), action, userId, processFinished);
         return get(id);
+    }
+
+    /**
+     * 组装统一审批事件并在当前事务内发布。workflowStatus 由动作和是否办结推导。
+     */
+    private void publishApprovalEvent(String instanceId, String processKey, String businessKey, String title,
+                                      String startUser, ApprovalAction action, String operator, boolean processFinished) {
+        ApprovalAction resolved = action == null ? ApprovalAction.AGREE : action;
+        WorkflowStatus workflowStatus = WorkflowStatus.fromAction(resolved, processFinished);
+        applicationEventPublisher.publishEvent(new ApprovalActionEvent(
+                instanceId,
+                processKey,
+                businessKey,
+                title,
+                startUser,
+                resolved.code(),
+                operator,
+                LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),
+                processFinished,
+                workflowStatus.code()));
     }
 
     private Task pickTask(List<Task> tasks, String taskId) {
